@@ -9,12 +9,21 @@ on:
 jobs:
   test:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    # Python 3.9 is not published for ubuntu-latest (26.04); pin that leg to 24.04
+    # so the declared 3.9 floor stays tested instead of being dropped.
+    runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.9", "3.11", "3.12"]
+        os: [ubuntu-latest]
+        exclude:
+          - python-version: "3.9"
+            os: ubuntu-latest
+        include:
+          - python-version: "3.9"
+            os: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4
