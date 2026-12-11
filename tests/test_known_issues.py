@@ -83,7 +83,9 @@ def test_ki1_bass_default_matches_textbook_table():
         assert round(got[t - 1], 4) == want, f"t={t}"
 
 
-def test_ki1_bass_legacy_basis_reproduces_v1():
+def test_ki1_legacy_basis_reproduces_v1_adoption_path_constant_ceiling():
+    """Scope: cumulative adoption with a constant ceiling only. The legacy basis
+    does not restore v1 new_frac capping, peak offset or falling-ceiling resets."""
     got = _bass("total_population")
     for t, want in zip(_SPEC_T, _SPEC_V1):
         assert round(got[t - 1], 4) == want, f"t={t}"
@@ -291,6 +293,28 @@ def test_ki6_A_f_is_a_count_and_new_farmers_capped():
         prev = y.A_f
 
 
+def test_ki6_sigma0_gated_equals_bass_on_gated_market():
+    """σ=0, S_crit>0: farmer side is Bass on the gated market (S−S_crit)/(1−S_crit)."""
+    r = _np(S_crit=0.3)
+    gate = [max(0.0, (s - 0.3) / 0.7) for s in r.provider_coverage]
+    b = BassModel(BassParams(p=0.01, q=0.40, ceiling=1.0, t0=2025,
+                             years=list(range(2025, 2046)), ceiling_series=gate)).run()
+    assert r.adoption_fracs == pytest.approx(b.adoption_fracs, rel=1e-9, abs=1e-15)
+    assert r.year_results[0].A_f == 0.0
+
+
+def test_ki6_never_crossed_gives_zero():
+    r = _np(p_p=0.001, q_p=0.0, M_p=1000.0, S_crit=0.5, years=list(range(2025, 2030)))
+    assert max(r.provider_coverage) < 0.5
+    assert all(a == 0.0 for a in r.adoption_fracs)
+
+
+def test_ki6_ptrs_scales_fraction():
+    r1, r2 = _np(N_p0=40.0), _np(N_p0=40.0, ptrs=0.6)
+    for a, b in zip(r1.year_results, r2.year_results):
+        assert b.adoption_frac == pytest.approx(0.6 * a.A_f / 2_000_000.0, rel=1e-12)
+
+
 # ── KI-7: Bass edge cases ─────────────────────────────────────────────────────
 
 def test_ki7_new_frac_capped_at_remaining():
@@ -330,6 +354,38 @@ def test_ki4_dream_manual_citation(rel):
         assert "Maredia" not in text
 
 
+# ── Non-finite inputs ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("args", [(float("nan"), 0.5), (0.1, float("inf")),
+                                  (0.1, 0.5, float("nan")), (float("inf"), 1.0)])
+def test_k_from_yield_gain_rejects_non_finite(args):
+    with pytest.raises(ValueError, match="finite"):
+        k_from_yield_gain(*args)
+
+
+@pytest.mark.parametrize("field,val", [("epsilon", float("nan")), ("eta", float("-inf")),
+                                       ("P0", float("inf")), ("K", float("nan"))])
+def test_closed_economy_rejects_non_finite(field, val):
+    kw = dict(K=0.1, epsilon=0.5, eta=-0.5, P0=1.0, Q0=1.0, years=[2025], adoption_fracs=[1.0])
+    kw[field] = val
+    with pytest.raises(ValueError, match="finite"):
+        ClosedEconomy(ModelParams(**kw))
+
+
+def test_closed_economy_rejects_nan_adoption():
+    with pytest.raises(ValueError, match="finite"):
+        ClosedEconomy(ModelParams(K=0.1, epsilon=0.5, eta=-0.5, P0=1, Q0=1,
+                                  years=[2025], adoption_fracs=[float("nan")]))
+
+
+def test_jshift_above_one_allowed_when_j_over_eps_le_one():
+    r = ClosedEconomy(ModelParams(K=1.2, epsilon=2.0, eta=-0.5, P0=1, Q0=1,
+                                  years=[2025], adoption_fracs=[1.0], shift_type="J")).run()
+    k = ClosedEconomy(ModelParams(K=0.6, epsilon=2.0, eta=-0.5, P0=1, Q0=1,
+                                  years=[2025], adoption_fracs=[1.0])).run()
+    assert r.npv_W == pytest.approx(k.npv_W, rel=1e-12)
+
+
 # ── Traceability ──────────────────────────────────────────────────────────────
 
 def test_results_record_model_version(tmp_path):
@@ -342,6 +398,7 @@ def test_results_record_model_version(tmp_path):
     assert w.affected_by_known_issues is False
     b = BassModel(BassParams(p=0.01, q=0.3, ceiling=0.5, t0=1, years=[1])).run()
     assert b.model_version == creampy.__version__
+    assert _np().model_version == creampy.__version__
     out = tmp_path / "a.csv"
     to_dreampy_csv(b, str(out))
     assert f"model_version={creampy.__version__}" in out.read_text(encoding="utf-8")

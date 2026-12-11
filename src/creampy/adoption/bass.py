@@ -42,7 +42,9 @@ divisor is that year's ceiling (dynamic market potential).
 Imitation basis (``imitation_basis``)
 -------------------------------------
   "eventual_adopters" (default, v2.0.0+): q * A(t-1) / ceiling, as above.
-  "total_population"  (v1.0.0 behaviour, kept only to reproduce old runs):
+  "total_population"  (the v1.0.0 imitation term; restores the v1.0.0 adoption
+      path for constant or rising ceilings, not v1.0.0 new_frac, peak offset
+      or falling-ceiling behaviour — see README "Known issues"):
       q * A(t-1). This multiplies q by the share of ALL farmers, which is
       the same as the textbook form only when ceiling = 1. With ceiling < 1
       it slows diffusion (effective q = q·ceiling). Example p=0.03, q=0.38,
@@ -159,7 +161,8 @@ class BassParams:
     imitation_basis : str
         "eventual_adopters" (default): imitation term q·A(t-1)/ceiling,
         the textbook Bass form. "total_population": q·A(t-1), the v1.0.0
-        behaviour, kept only to reproduce runs made with v1.0.0.
+        imitation term, kept so v1.0.0 adoption paths can be recomputed
+        (constant or rising ceilings only; see README "Known issues").
     """
     p:              float
     q:              float
@@ -272,7 +275,8 @@ class BassModel:
               imitation_basis: str = "eventual_adopters") -> tuple[float, float]:
         """Single discrete Bass period.
 
-        Returns (new_frac, new_cumul).  ``new_cumul`` is capped at ceiling.
+        Returns (new_frac, new_cumul).  The ceiling limits ADDITIONAL adoption:
+        new_cumul never exceeds max(ceiling, prev_cumul).
 
         The calculation follows Bass (1969) adapted to annual discrete periods:
 

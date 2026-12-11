@@ -64,7 +64,7 @@ Key parameters
   lambda_q   -- quality saturation rate (higher = quality rises faster with S)
   S_crit     -- critical mass fraction; no farmer market below this coverage
   p_f, q_f   -- farmer Bass coefficients
-  M_f_max    -- maximum farmer market at full platform quality
+  M_f_max    -- maximum farmer market (count) at full provider coverage
   ptrs       -- probability of technical / regulatory success (scales A_f)
 
 Degenerate cases (each is a regression test)
@@ -96,6 +96,8 @@ from __future__ import annotations
 
 import dataclasses
 import math
+
+from ..model import __version__
 
 __all__ = [
     "NetworkPlatformParams",
@@ -213,7 +215,7 @@ class NetworkPlatformYearResult:
     # Demand side
     new_farmers:      float   # new farmer adopters in this year (count, unadjusted)
     A_f:              float   # cumulative farmer adopters (COUNT, unadjusted; ≤ M_f_effective)
-    adoption_frac:    float   # A_f × ptrs  (pass this to ClosedEconomy)
+    adoption_frac:    float   # (A_f / M_f_max) × ptrs  (pass this to ClosedEconomy)
 
 
 @dataclasses.dataclass
@@ -224,6 +226,7 @@ class NetworkPlatformResult:
     peak_year:    int | None    # year of highest new_farmers; None if no launch
     peak_new_farmer_frac: float # new farmer fraction at peak (unadjusted)
     crit_mass_year: int | None  # first year S(t) >= S_crit; None if never reached
+    model_version: str = ""     # creampy.__version__ that produced the run
 
     @property
     def years(self) -> list[int]:
@@ -428,4 +431,5 @@ class NetworkPlatformModel:
             peak_year=peak_year,
             peak_new_farmer_frac=peak_new_farmer / par.M_f_max if par.M_f_max > 0 else 0.0,
             crit_mass_year=crit_mass_year,
+            model_version=__version__,
         )

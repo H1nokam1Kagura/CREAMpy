@@ -81,11 +81,11 @@ uptake feeds back to recruit more providers. Calibrated against M-Pesa Kenya
 
 | ID | Defect in 1.0.0 | Fixed behaviour (2.0.0) | Outputs changed | Direction (public example) |
 |----|-----------------|-------------------------|-----------------|----------------------------|
-| KI-1 | Bass step multiplied q by A(t−1), the share of *all* farmers: a(t) = [p + q·A(t−1)]·[ceiling − A(t−1)]. Textbook Bass (Bass 1969) uses the share of *eventual* adopters, A(t−1)/ceiling. Same only when ceiling = 1. | a(t) = [p + q·A(t−1)/ceiling]·[ceiling − A(t−1)]. Old form kept as `BassParams(imitation_basis="total_population")` to reproduce old runs. | Every Bass, two-stage Bass and Monte Carlo adoption schedule with ceiling < 1 (or a `ceiling_series`), and every welfare NPV built on one. | 1.0.0 diffused too slowly, so it **understated** adoption and NPV. p=0.03, q=0.38, ceiling=0.65: A(10) 0.3811 → 0.5087. README pipeline example (ceiling 0.70): NPV_W 66.33 M → 85.33 M (+29 %; KI-5 included). Two-stage example (ceilings 0.60 × 0.75): 4.13 M → 17.91 M (×4.3). |
+| KI-1 | Bass step multiplied q by A(t−1), the share of *all* farmers: a(t) = [p + q·A(t−1)]·[ceiling − A(t−1)]. Textbook Bass (Bass 1969) uses the share of *eventual* adopters, A(t−1)/ceiling. Same only when ceiling = 1. | a(t) = [p + q·A(t−1)/ceiling]·[ceiling − A(t−1)]. The old imitation term is available as `BassParams(imitation_basis="total_population")`; it restores the v1.0.0 adoption path only where KI-7 does not apply (see below). | Every Bass, two-stage Bass and Monte Carlo adoption schedule with ceiling < 1 (or a `ceiling_series`), and every welfare NPV built on one. | 1.0.0 diffused too slowly, so it **understated** adoption and NPV. p=0.03, q=0.38, ceiling=0.65: A(10) 0.3811 → 0.5087. `Pipeline` docstring example in `adoption/pipeline.py` (ceiling 0.70, t0 2025): NPV_W 66.33 M → 85.33 M (+29 %; KI-5 included); `examples/full_pipeline.py` (t0 2027): 50.62 M → 67.17 M. Two-stage example (ceilings 0.60 × 0.75): 4.13 M → 17.91 M (×4.3). |
 | KI-2 | `k_from_yield_gain(dy)` returned dy/(1+dy) (unit-cost view, ignores ε) and was documented as DREAM's yield-to-K conversion. | DREAM/ANP j→k: K = ΔY/ε − ΔC/(1+ΔY), `k_from_yield_gain(dy, epsilon, dc=0)`. Unit-cost view kept as `convention="unit_cost"`. One-argument calls now raise `TypeError`. | K, and so every welfare output, wherever K came from `k_from_yield_gain` or the CLI `--yield-gain`. | With ε = 1, 1.0.0 **understated** K: ΔY = 0.42 gives 0.296 vs 0.42; ΔY = 0.15 gives 0.130 vs 0.15. With ε < 1 the gap is larger (ΔY = 0.15, ε = 0.5: 0.130 vs 0.30). |
 | KI-3 | `shift_type="J"` kept K = J and swapped the PS/CS shares. Neither ANP nor DREAM does this: a parallel horizontal shift J of a linear supply curve is the same curve as a vertical shift K = J/ε, with the K-shift split. | J converted to K = J/ε; K-shift split. | ΔPS, ΔCS and ΔW of every run with `shift_type="J"`. | Size wrong by a factor 1/ε and split reversed. J = 0.10, ε = 0.5, η = −0.2: ΔW 10.07 M → 20.29 M; producer share 71 % → 29 %. |
 | KI-4 | CITATION.cff, README and docstrings cited "Wood, S., Maredia, M. & Pardey, P.G. (2001), … DREAM version 3.0", which could not be found. | Wood, S., You, L. & Baitx, W. (2001). *DREAM User Manual* (Version 3). IFPRI. https://hdl.handle.net/10568/155755 | Citations only; no numbers. | — |
-| KI-5 | Second-order term used the full K, 1 + 0.5·K·Z, even when only a share A_t had adopted. DREAM applies the realised shift K_t = K·A_t (manual eq. 4). | correction = 1 + 0.5·K·A_t·Z; exact for linear curves. | ΔPS, ΔCS, ΔW in every year with 0 < A_t < 1. | 1.0.0 **overstated** welfare (by 0.5·K·Z·(1 − A_t) relative per year; about 0.9–4.2 % in partial-adoption years for typical K). 10-year linear ramp, K = 0.15, ε = \|η\| = 0.5: NPV_W 126.35 M → 125.58 M (−0.6 %). |
+| KI-5 | Second-order term used the full K, 1 + 0.5·K·Z, even when only a share A_t had adopted. DREAM applies the year's shift k_t, a fraction of k^MAX = c·p·A^MAX (manual eq. 4) following the adoption profile (unnumbered time-path equations, manual p. 46). | correction = 1 + 0.5·K·A_t·Z; exact for linear curves. | ΔPS, ΔCS, ΔW in every year with 0 < A_t < 1. | 1.0.0 **overstated** welfare in year t by the factor (1 + 0.5·K·Z)/(1 + 0.5·K·A_t·Z), at most 0.5·K·Z (1.9 % for K = 0.15, ε = \|η\| = 0.5). 10-year linear ramp, K = 0.15, ε = \|η\| = 0.5: NPV_W 126.35 M → 125.58 M (−0.6 %). |
 | KI-6 | `NetworkPlatformModel`: platform quality Q(t) and `lambda_q` were computed but never used, so adoption was identical for any λ; the docstring's equation [6] (un-normalised q_f·A_f) and degenerate cases ("λ large → two independent Bass curves", "M_p = 1, S_crit = 0 → standard Bass") did not describe the code; `A_f` was documented as a fraction but holds a count. | No equation change (the intended use of Q is not specified). Docs now state Q is diagnostic only; equation [6] and the degenerate cases corrected and tested (σ = 0, S_crit = 0 equals the two-stage Bass pipeline; N_p0 = M_p equals standard Bass); `A_f` documented as a count; `new_farmers` capped at the remaining market. | Adoption numbers unchanged (the farmer step was already normalised), except `new_farmers` where p_f + q_f·share > 1. Any sensitivity run over `lambda_q` showed no effect because λ had none. | — |
 | KI-7 | Bass: `new_frac` not capped when p + q·share > 1 (cumulative was capped); a `ceiling_series` below current adoption reset cumulative adoption down to it; `continuous_peak_offset` did not match the discrete path when ceiling < 1. | `new_frac` capped; adoption held (no un-adoption) when the ceiling falls; peak offset uses the effective q of the chosen basis. | `new_frac`, `peak_new_frac`, `peak_year` in those edge cases; cumulative adoption only with a falling `ceiling_series` (never produced by `TwoStagePipeline`). | Edge cases only. |
 
@@ -108,9 +108,15 @@ uptake feeds back to recruit more providers. Calibrated against M-Pesa Kenya
   `shift_type="J"`; KI-5 if any year had 0 < adoption < 1; KI-6 if
   `NetworkPlatformModel` results were interpreted as depending on `lambda_q`;
   KI-7 only in the edge cases listed.
-- To reproduce a 1.0.0 number exactly, check out tag `v1.0.0`. In 2.0.0,
-  `imitation_basis="total_population"` and `convention="unit_cost"` reproduce
-  KI-1 and KI-2 only; KI-3 and KI-5 are not reproducible in 2.0.0.
+- To reproduce a 1.0.0 number exactly, check out tag `v1.0.0`. The 2.0.0
+  legacy options restore two inputs only: `imitation_basis="total_population"`
+  restores the v1.0.0 imitation term (cumulative and risk-adjusted adoption are
+  identical to 1.0.0 for constant or rising ceilings), and
+  `convention="unit_cost"` restores the v1.0.0 K value. They do NOT restore
+  `continuous_peak_offset`, uncapped `new_frac` (KI-7), the falling-ceiling
+  reset (KI-7), the J-shift (KI-3) or the full-K second-order term (KI-5), so
+  welfare from 2.0.0 with legacy options still differs from 1.0.0 whenever
+  0 < A_t < 1 (e.g. two-stage example 4.07 M vs 4.13 M).
 
 No DREAMpy comparison run is recorded in the repository for either version.
 KI-5 moves the DREAMpy test vector TV4 (10-year ramp) from 126,352,930 to
@@ -137,11 +143,11 @@ manual's "j → k" conversion). CREAMpy therefore converts J to K = J/ε; the
 producer/consumer split is the K-shift split. Pass J in the `K` field with
 `shift_type="J"`.
 
-### Core equations (ANP 1995, Ch. 4 — linearised closed-economy approximation)
+### Core equations (ANP 1995, Ch. 4–5 — linear curves, parallel shift)
 
 ```
 K          = J / ε  if shift_type = "J", else the K input
-K_t        = K · A_t                  realised shift in year t (DREAM manual eq. 4)
+K_t        = K · A_t                  realised shift in year t (DREAM manual p. 46)
 denom      = ε − η                    (ε > 0, η < 0  →  denom > 0)
 Z          = ε · |η| / denom          surplus shape factor
 correction = 1 + 0.5 · K_t · Z        second-order area correction
@@ -170,19 +176,23 @@ Where:
 
 With linear supply and demand and a parallel shift these expressions are
 exact (they equal ANP's ΔCS = P0Q0·Z_ANP(1 + 0.5·Z_ANP·|η|) with
-Z_ANP = K_t·ε/(ε+|η|)). Note that CREAMpy's `Z` is ANP's Z divided by K_t.
+Z_ANP = K_t·ε/(ε+|η|)). Note that CREAMpy's `Z` = ε|η|/(ε+|η|) = Z_ANP·|η|/K_t.
 
 ### Yield gain to K
 
-DREAM and ANP convert a proportional yield gain ΔY and input-cost change ΔC
-(per hectare, + = increase) to a vertical shift with the "j → k" formula:
+DREAM and ANP convert a proportional yield gain ΔY and a cost change ΔC to a
+vertical shift with the "j → k" formula. ΔC is the change in production cost per unit of base output divided by the price — equivalently the change in cost per hectare as a share of base revenue per hectare (+ = increase); it is NOT the percentage change in the input bill (the manual's
+import formula, p. 33: cost change ÷ commodity price):
 
 ```
 K = ΔY / ε − ΔC / (1 + ΔY)
 ```
 
-`k_from_yield_gain(dY, epsilon, dC=0.0)` performs this conversion. DREAM's
-j → k dialog uses ε = 1.0 by default (Alston et al. 1995), giving K = ΔY.
+`k_from_yield_gain(dY, epsilon, dC=0.0)` performs this conversion. Pass the
+supply elasticity of the market you model (the examples do). DREAM's j → k
+dialog defaults ε to 1.0 (Alston et al. 1995), giving K = ΔY; use 1.0 only if
+you deliberately follow that convention. The result must be in [0, 1] to be
+used as `ModelParams.K`; a net adverse change (K < 0) is not supported.
 The unit-cost view, K = (ΔY − ΔC)/(1 + ΔY), which ignores ε, is available
 as `convention="unit_cost"`; it is what v1.0.0 returned by default.
 
@@ -194,7 +204,7 @@ as `convention="unit_cost"`; it is what v1.0.0 returned by default.
 from creampy import ClosedEconomy, ModelParams, k_from_yield_gain
 
 params = ModelParams(
-    K              = k_from_yield_gain(0.15, 1.0),  # 15 % yield gain, j→k ε=1 → K = 0.15
+    K              = k_from_yield_gain(0.15, 0.5),  # 15 % yield gain at the model ε=0.5 → K = 0.30
     epsilon        = 0.5,                       # supply elasticity
     eta            = -0.5,                      # demand elasticity
     P0             = 200.0,                     # baseline price (USD/tonne)
@@ -374,6 +384,12 @@ before passing them in. This design keeps the model core free of hidden
 multipliers and avoids double-counting risk when the adoption curve is already
 risk-adjusted upstream.
 
+Scaling adoption by ptrs follows DREAM, which folds the probability of success
+into the shift (k^MAX = c·p·A^MAX, manual eq. 4). Because the second-order
+term is quadratic in the realised shift, W(ptrs·A) is slightly below
+ptrs·W(A), the expected welfare if success were an all-or-nothing event; the
+gap is 0.5·Z·K²·A²·ptrs·(1 − ptrs)·P0·Q0 per year.
+
 ---
 
 ## Network-effects platform model
@@ -496,8 +512,9 @@ K = k_from_yield_gain(yield_gain_fraction, epsilon, cost_change_fraction=0.0,
 ### `BassParams.imitation_basis`
 
 `"eventual_adopters"` (default): imitation term q·A(t−1)/ceiling, the
-textbook Bass form. `"total_population"`: q·A(t−1), the v1.0.0 behaviour,
-kept only so old runs can be reproduced.
+textbook Bass form. `"total_population"`: q·A(t−1), the v1.0.0 imitation term.
+It restores the v1.0.0 adoption path for constant or rising ceilings, not the
+other v1.0.0 behaviour listed under Known issues.
 
 ---
 

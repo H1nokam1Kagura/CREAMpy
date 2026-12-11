@@ -29,8 +29,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "Converted with DREAM's j->k: k = gy/epsilon - "
                         "gc/(1+gy) (see --cost-change, --k-convention).")
     p.add_argument("--cost-change", type=float, default=0.0,
-                   help="Proportional change in input cost per hectare used "
-                        "with --yield-gain (+ = cost increase; default 0).")
+                   help="Cost change used with --yield-gain: change in cost per "
+                        "unit of base output / price, i.e. change in cost per ha "
+                        "as a share of base revenue per ha (+ = increase; "
+                        "default 0). Not the %% change in the input bill.")
     p.add_argument("--k-convention", choices=["dream", "unit_cost"], default="dream",
                    help="Yield-to-k conversion: dream (default) = gy/epsilon - "
                         "gc/(1+gy); unit_cost = (gy-gc)/(1+gy), the v1.0.0 "
@@ -173,8 +175,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.k is not None:
         K = args.k
     elif args.yield_gain is not None:
-        K = k_from_yield_gain(args.yield_gain, args.epsilon, args.cost_change,
-                              convention=args.k_convention)
+        # k_from_yield_gain already returns a VERTICAL shift; with --shift-type J
+        # the model would divide it by epsilon a second time.
+        if args.shift_type == "J":
+            print("ERROR: --yield-gain gives a vertical shift K; it cannot be "
+                  "combined with --shift-type J (use --k with --shift-type J for "
+                  "a horizontal shift)", file=sys.stderr)
+            return 2
+        try:
+            K = k_from_yield_gain(args.yield_gain, args.epsilon, args.cost_change,
+                                  convention=args.k_convention)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
     else:
         print("ERROR: supply --k or --yield-gain", file=sys.stderr)
         return 2
@@ -192,7 +205,11 @@ def main(argv: list[str] | None = None) -> int:
         discount_rate=args.discount_rate, base_year=args.base_year,
         scenario=args.scenario, shift_type=args.shift_type,
     )
-    result = ClosedEconomy(params).run()
+    try:
+        result = ClosedEconomy(params).run()
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     print(f"run_uid : {result.run_uid}  (creampy {result.model_version})")
     print(f"NPV_W   : USD {result.npv_W:>18,.0f}")

@@ -42,8 +42,8 @@ def example_multi_year():
     adoption = [min(1.0, (i + 1) / 10) for i in range(len(years))]
 
     params = ModelParams(
-        # 15 % yield gain, DREAM j->k with its default elasticity 1.0 → K = 0.15
-        K             = k_from_yield_gain(0.15, 1.0),
+        # 15 % yield gain, DREAM j->k at the model supply elasticity 0.5 → K = 0.30
+        K             = k_from_yield_gain(0.15, 0.5),
         epsilon       = 0.5,
         eta           = -0.5,
         P0            = 200.0,

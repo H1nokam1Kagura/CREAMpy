@@ -42,7 +42,9 @@ curve. It can be given in either direction:
 
 Core equations (ANP 1995, Ch. 4 — linear curves, parallel shift)
 ----------------------------------------------------------------
-  K_t        = K · A_t            realised shift in year t (DREAM manual eq. 4-5)
+  K_t        = K · A_t            realised shift in year t (DREAM manual p. 46:
+                                  k_t follows the adoption profile up to
+                                  k^MAX = c·p·A^MAX, eq. 4)
   denom      = ε − η              (> 0, since η < 0)
   Zs         = ε · |η| / denom    surplus shape factor (ANP's Z = K_t · Zs / |η|)
   correction = 1 + 0.5 · K_t · Zs second-order (triangle) term
@@ -87,6 +89,7 @@ Usage
 from __future__ import annotations
 
 import dataclasses
+import math
 
 __version__ = "2.0.0"
 __all__ = [
@@ -116,9 +119,17 @@ def k_from_yield_gain(yield_gain_fraction: float,
         K = ΔY / ε − ΔC / (1 + ΔY)
 
     A yield gain ΔY is a horizontal supply shift J = ΔY; with supply
-    elasticity ε it equals a vertical shift ΔY/ε. ΔC is the proportional
-    change in input cost per hectare (+ = cost increase). DREAM's j→k dialog
-    defaults ε to 1.0, which reduces the yield term to K = ΔY.
+    elasticity ε it equals a vertical shift ΔY/ε. ΔC is the change in
+    production cost per unit of base output divided by the price —
+    equivalently the change in cost per hectare as a share of base revenue
+    per hectare (+ = cost increase). It is NOT the percentage change in the
+    input bill: a +10 % input bill when inputs are 40 % of revenue is
+    ΔC = 0.04. (DREAM manual p. 33 import formula: cost change ÷ commodity
+    price.) Pass the market's supply elasticity; DREAM's j→k dialog defaults
+    ε to 1.0, which reduces the yield term to K = ΔY.
+
+    The result can be negative (net adverse change) or above 1; ModelParams
+    accepts only K in [0, 1].
 
     convention="unit_cost" — the unit-cost view: the same inputs produce
     (1 + ΔY) output at (1 + ΔC) cost, so unit cost falls by
@@ -135,9 +146,14 @@ def k_from_yield_gain(yield_gain_fraction: float,
     fail loudly instead of silently changing meaning. ``epsilon`` is ignored
     for convention="unit_cost" but must still be passed (use the market ε).
     """
+    for name, v in (("yield_gain_fraction", yield_gain_fraction),
+                    ("epsilon", epsilon),
+                    ("cost_change_fraction", cost_change_fraction)):
+        if v is None or not math.isfinite(v):
+            raise ValueError(f"{name} must be a finite number, got {v}")
     if yield_gain_fraction < 0:
         raise ValueError(f"yield_gain_fraction must be non-negative, got {yield_gain_fraction}")
-    if epsilon is None or epsilon <= 0:
+    if epsilon <= 0:
         raise ValueError(f"epsilon must be positive, got {epsilon}")
     if cost_change_fraction <= -1.0:
         raise ValueError(f"cost_change_fraction must be > -1, got {cost_change_fraction}")
@@ -268,12 +284,21 @@ class ClosedEconomy:
 
     def _validate(self) -> None:
         p = self.p
+        for name in ("K", "epsilon", "eta", "P0", "Q0", "discount_rate",
+                     "price_growth", "qty_growth"):
+            v = getattr(p, name)
+            if not math.isfinite(v):
+                raise ValueError(f"{name} must be a finite number, got {v}")
+        if any(not math.isfinite(a) for a in p.adoption_fracs):
+            raise ValueError("All adoption_fracs must be finite numbers")
         if p.epsilon <= 0:
             raise ValueError(f"epsilon must be positive, got {p.epsilon}")
         if p.eta >= 0:
             raise ValueError(f"eta must be negative, got {p.eta}")
-        if not (0.0 <= p.K <= 1.0):
+        if p.shift_type != "J" and not (0.0 <= p.K <= 1.0):
             raise ValueError(f"K must be in [0, 1], got {p.K}")
+        if p.shift_type == "J" and p.K < 0.0:
+            raise ValueError(f"J must be non-negative, got {p.K}")
         if p.P0 <= 0:
             raise ValueError(f"P0 must be positive, got {p.P0}")
         if p.Q0 <= 0:

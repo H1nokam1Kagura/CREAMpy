@@ -134,6 +134,8 @@ from __future__ import annotations
 import dataclasses
 import math
 
+from ..model import __version__
+
 __all__ = ["SeirParams", "SeirYearResult", "SeirResult", "SeirModel"]
 
 
@@ -224,6 +226,7 @@ class SeirResult:
     herd_immunity_threshold: float        # 1 - 1/R0
     herd_immunity_achieved:  int | None   # first year cumulative vacc > threshold
     endemic_prevalence:    float          # I0 = initial_prevalence (counterfactual)
+    model_version:         str = ""       # creampy.__version__ that produced the run
 
     @property
     def years(self) -> list[int]:
@@ -407,4 +410,5 @@ class SeirModel:
             herd_immunity_threshold=hit,
             herd_immunity_achieved=herd_immunity_achieved,
             endemic_prevalence=I0,
+            model_version=__version__,
         )

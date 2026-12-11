@@ -63,11 +63,13 @@ for affected outputs, worked examples and how to identify affected runs.
   Manual*, IFPRI (hdl 10568/155755); the "Wood, Maredia & Pardey" reference is
   removed from CITATION.cff, README and docstrings.
 - **KI-5 Second-order term.** The welfare correction uses the realised shift
-  K·A_t (DREAM manual eq. 4) instead of K; 1.0.0 slightly overstated welfare in
-  partial-adoption years (about 0.9–4.2 % in those years for typical K). The
+  K·A_t (DREAM manual p. 46 time path, with k^MAX = c·p·A^MAX from eq. 4)
+  instead of K; 1.0.0 overstated welfare in partial-adoption years by the
+  factor (1 + 0.5·K·Z)/(1 + 0.5·K·A_t·Z), at most 0.5·K·Z (1.9 % for K = 0.15,
+  ε = |η| = 0.5). The
   DREAMpy parity vector TV4 expectation changes explicitly from 126,352,930 to
   125,584,988 (−0.61 %); the change moves toward DREAM's per-year shift
-  k_t = k_max·A_t (manual eq. 4).
+  k_t (manual p. 46).
 - **KI-6 NetworkPlatformModel docs.** Q(t)/`lambda_q` were computed but never
   used; documented as diagnostic only (no equation change — the intended use
   of Q is not specified). Equation [6] in the docstring now matches the
@@ -79,7 +81,23 @@ for affected outputs, worked examples and how to identify affected runs.
   down to it; `continuous_peak_offset` uses the effective q of the imitation
   basis.
 
+### Fixed during review (before release)
+- CLI: `--yield-gain` with `--shift-type J` divided the yield-derived K by ε a
+  second time (0.10 at ε 0.5 gave NPV 42,000 instead of 20,500) or crashed
+  with a traceback; the combination is now rejected with `ERROR:` and exit 2,
+  and model/conversion errors are reported the same way.
+- `k_from_yield_gain` and `ClosedEconomy` reject NaN/inf inputs.
+- A J input above 1 is accepted when J/ε ≤ 1 (the raw K ≤ 1 check no longer
+  applies to J).
+- `model_version` added to `NetworkPlatformResult` and `SeirResult`.
+
 ### Documentation
+- ΔC is defined as the cost change per unit of base output ÷ price (cost
+  change per ha as a share of base revenue per ha), per the manual's import
+  formula, not the percentage change in the input bill.
+- Examples and README quick start convert yield to K at the model's own ε.
+- The legacy options are documented as restoring the v1.0.0 imitation term and
+  K value only, not every v1.0.0 output.
 - "NPV" is the present value of gross benefits (no cost stream); no research
   lag or depreciation is modelled — stated in README.
 - The claims "mathematically equivalent to DREAMpy" and "divergence < 0.5 %
