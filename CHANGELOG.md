@@ -38,7 +38,75 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.0.0] — 2026-12-10
+
+Breaking: outputs change for most runs. Version 1.0.0 (tag `v1.0.0`, commits
+`b4f371f`..`8894a2b`) has the known defects below; see README "Known issues"
+for affected outputs, worked examples and how to identify affected runs.
+
+### Fixed
+- **KI-1 Bass imitation basis.** `BassModel._step` now uses q·A(t−1)/ceiling
+  (share of eventual adopters, Bass 1969) instead of q·A(t−1). 1.0.0
+  understated adoption whenever ceiling < 1. The old form is available as
+  `BassParams(imitation_basis="total_population")` (also on
+  `TwoStageBassParams`, `MCBassParams`, `MCTwoStageParams`).
+- **KI-2 Yield-to-K.** `k_from_yield_gain(dy, epsilon, dc=0.0, *, convention="dream")`
+  now implements DREAM/ANP j→k, K = ΔY/ε − ΔC/(1+ΔY). The 1.0.0 formula
+  dy/(1+dy) is `convention="unit_cost"`. `epsilon` is required, so 1.0.0-style
+  one-argument calls raise `TypeError`. CLI: `--yield-gain` uses `--epsilon`;
+  new `--cost-change` and `--k-convention`. (The Docker Compose example's
+  `--yield-gain 0.15` with the default ε = 0.5 now gives K = 0.30, was 0.130.)
+- **KI-3 J-shift.** `shift_type="J"` now converts J to K = J/ε and uses the
+  K-shift PS/CS split; 1.0.0 kept K = J and swapped the split. J/ε > 1 is
+  rejected.
+- **KI-4 Citation.** DREAM manual is Wood, You & Baitx (2001), *DREAM User
+  Manual*, IFPRI (hdl 10568/155755); the "Wood, Maredia & Pardey" reference is
+  removed from CITATION.cff, README and docstrings.
+- **KI-5 Second-order term.** The welfare correction uses the realised shift
+  K·A_t (DREAM manual eq. 4) instead of K; 1.0.0 slightly overstated welfare in
+  partial-adoption years (about 0.9–4.2 % in those years for typical K). The
+  DREAMpy parity vector TV4 expectation changes explicitly from 126,352,930 to
+  125,584,988 (−0.61 %); the change moves toward DREAM's per-year shift
+  k_t = k_max·A_t (manual eq. 4).
+- **KI-6 NetworkPlatformModel docs.** Q(t)/`lambda_q` were computed but never
+  used; documented as diagnostic only (no equation change — the intended use
+  of Q is not specified). Equation [6] in the docstring now matches the
+  normalised code; the false degenerate-case claims are replaced by ones that
+  hold and are tested; `A_f` documented as a count; `new_farmers` capped at the
+  remaining market.
+- **KI-7 Bass edge cases.** `new_frac` capped at the remaining market; a
+  `ceiling_series` that falls below current adoption no longer resets adoption
+  down to it; `continuous_peak_offset` uses the effective q of the imitation
+  basis.
+
+### Documentation
+- "NPV" is the present value of gross benefits (no cost stream); no research
+  lag or depreciation is modelled — stated in README.
+- The claims "mathematically equivalent to DREAMpy" and "divergence < 0.5 %
+  vs DREAMpy" are withdrawn: no comparison run is recorded. README now states
+  what CI tests.
+
+### Added
+- `model_version` on `ModelResult`, `BassResult`, `MCResult` and in
+  `MCResult.summary()`, CLI `--out-json` and the `to_dreampy_csv` header.
+- `creampy.AFFECTED_VERSIONS` and `ModelResult.affected_by_known_issues`.
+- `ClosedEconomy.vertical_shift()`.
+- `tests/test_known_issues.py`: worked numeric checks against closed forms and
+  exact linear-curve areas, plus network-platform degenerate cases (the
+  σ = 0, S_crit = 0 two-stage identity fails on 1.0.0 and passes on 2.0.0).
+
+### Changed tests
+- `test_tc6_jshift_partition_reverses` (and CLI validation case TC6) asserted
+  the defective J-shift share swap; replaced by `test_tc6_jshift_equals_kshift_over_eps`.
+- `test_k_from_yield_gain_*` asserted the 1.0.0 one-argument API and
+  dy/(1+dy); updated to the new signature, with the old value checked under
+  `convention="unit_cost"`.
+
+---
+
 ## [1.0.0] — 2026-05-11
+
+> **Known defects — superseded by 2.0.0.** See README "Known issues" (KI-1..KI-7).
 
 Initial public release.
 
@@ -71,6 +139,7 @@ Initial public release.
 - GitHub Actions CI: Python 3.9 / 3.11 / 3.12 matrix
 
 ### Implementation notes
-- Derived from first principles: Alston-Norton-Pardey (1995) Ch. 4–5 and Wood et al. (2001)
-- Cross-validated against IFPRI DREAMpy v2.2.3 on four canonical test vectors; divergence < 0.5 %
+- Derived from first principles: Alston-Norton-Pardey (1995) Ch. 4–5 and the IFPRI DREAM manual (Wood, You & Baitx 2001)
+- ~~Cross-validated against IFPRI DREAMpy v2.2.3 on four canonical test vectors; divergence < 0.5 %~~
+  (withdrawn in 2.0.0: no recorded run backs this figure)
 - Zero runtime dependencies; Python ≥ 3.9; `openpyxl` optional for DREAMpy eval mode only

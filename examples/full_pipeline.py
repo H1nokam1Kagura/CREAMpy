@@ -24,7 +24,7 @@ BASS = BassParams(
 
 # ModelParams WITHOUT years/adoption_fracs — Pipeline fills those from Bass.
 MODEL = ModelParams(
-    K             = 0.13,          # from k_from_yield_gain(0.15)
+    K             = 0.13,          # supply shift, proportion of price
     epsilon       = 0.50,
     eta           = -0.50,
     P0            = 200.0,         # USD/tonne base price

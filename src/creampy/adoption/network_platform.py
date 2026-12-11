@@ -43,11 +43,18 @@ Seven-equation coupled system (one iteration per year)
   [5]  M_f(t)  = M_f_max · max(0, (S(t) − S_crit) / (1 − S_crit))
                                                   ← gated farmer market
 
-  [6]  a_f(t)  = [p_f  +  q_f · A_f(t−1)]  ×  [M_f(t) − A_f(t−1)]
+  [6]  a_f(t)  = min( [p_f + q_f · A_f(t−1)/M_f(t)] × [M_f(t) − A_f(t−1)],
+                       M_f(t) − A_f(t−1) )
 
   [7]  A_f(t)  = A_f(t−1) + a_f(t)
 
-Welfare is computed by passing A_f(t) × ptrs to ClosedEconomy.
+A_f and M_f are farmer COUNTS. The output passed to ClosedEconomy is the
+fraction A_f(t)/M_f_max × ptrs (``adoption_frac`` / ``adoption_fracs``).
+
+Platform quality Q(t) [4] is reported in the results for diagnostics only.
+It does NOT enter the provider or farmer equations, so ``lambda_q`` has no
+effect on adoption or welfare. (Up to v1.0.0 the docs implied otherwise; see
+README "Known issues" KI-6.)
 
 Key parameters
 --------------
@@ -60,12 +67,16 @@ Key parameters
   M_f_max    -- maximum farmer market at full platform quality
   ptrs       -- probability of technical / regulatory success (scales A_f)
 
-Degenerate cases
-----------------
-  σ=0, S_crit=0, λ large:  reduces to two independent Bass curves
-  σ=0, S_crit>0:           reduces to gated two-stage Bass (no feedback)
-  M_p=1, S_crit=0:         single provider, quality immediate → standard Bass
-  p_p very small, short horizon: critical mass never crossed → A_f = 0
+Degenerate cases (each is a regression test)
+--------------------------------------------
+  σ=0, S_crit=0:     identical to the two-stage Bass pipeline with provider
+                     ceiling 1 and consumer ceiling_con = 1 (the farmer
+                     market is M_f_max·S(t)); NOT two independent Bass curves.
+  σ=0, S_crit>0:     gated two-stage Bass (no feedback).
+  σ=0, S_crit=0, N_p0=M_p (all providers on board at launch):
+                     standard Bass for farmers with ceiling 1.
+  any λ:             adoption is identical (Q is not used, see above).
+  p_p very small, short horizon, S_crit>0: critical mass never crossed → A_f = 0
 
 Usage
 -----
@@ -121,10 +132,11 @@ class NetworkPlatformParams:
         σ = 0 decouples the two sides (two-stage model, no feedback).
         Typical range: 0.05–0.20.
     lambda_q : float
-        Quality saturation rate.  Controls how fast Q(t) approaches 1.0 as
-        the installed base grows.  Q(t) = 1 − exp(−λ · S(t)).
+        Quality saturation rate.  Controls how fast the reported diagnostic
+        Q(t) = 1 − exp(−λ · S(t)) approaches 1.0 as the installed base grows.
         λ = 5 → Q ≈ 0.99 at S = 0.9.  λ = 1 → Q ≈ 0.63 at S = 1.
-        Higher λ = quality rises more steeply with early provider growth.
+        Q does not feed back into adoption, so λ does not change
+        ``adoption_fracs`` or welfare.
     S_crit : float
         Critical mass threshold.  Provider coverage fraction below which
         the farmer market is effectively zero (platform not viable).
@@ -138,8 +150,9 @@ class NetworkPlatformParams:
     q_f : float
         Farmer imitation coefficient.  Typical SSA range: 0.20–0.50.
     M_f_max : float
-        Maximum farmer market at full platform quality (Q = 1).  The
-        effective farmer market at time t is M_f_max × coverage_factor(S(t)).
+        Maximum farmer market (count) at full provider coverage.  The
+        effective farmer market at time t is
+        M_f_max × max(0, (S(t) − S_crit) / (1 − S_crit)).
     ptrs : float
         Probability of technical and regulatory success (0, 1].
         Scales the adoption curve: A_adj(t) = A_f(t) × ptrs.
@@ -195,11 +208,11 @@ class NetworkPlatformYearResult:
     N_p:              float   # cumulative provider count
     S:                float   # installed base fraction = N_p / M_p
     # Quality and gate
-    Q:                float   # platform quality  = 1 − exp(−λ·S)
+    Q:                float   # platform quality = 1 − exp(−λ·S); diagnostic only, not used in adoption
     M_f_effective:    float   # effective farmer market (gated by S_crit)
     # Demand side
-    new_farmers:      float   # new farmer adopters in this year (unadjusted)
-    A_f:              float   # cumulative farmer adoption fraction (unadjusted)
+    new_farmers:      float   # new farmer adopters in this year (count, unadjusted)
+    A_f:              float   # cumulative farmer adopters (COUNT, unadjusted; ≤ M_f_effective)
     adoption_frac:    float   # A_f × ptrs  (pass this to ClosedEconomy)
 
 
@@ -343,7 +356,9 @@ class NetworkPlatformModel:
         if remaining <= 0.0:
             return 0.0
         frac_adopted = A_f_prev / M_f_effective   # normalised to [0, 1]
-        return (p_f + q_f * frac_adopted) * remaining
+        # Cap at the remaining market so new_farmers never exceeds what can
+        # actually adopt (p_f + q_f·frac can exceed 1).
+        return min(remaining, (p_f + q_f * frac_adopted) * remaining)
 
     # ── Full projection ───────────────────────────────────────────────────────
 
@@ -353,7 +368,7 @@ class NetworkPlatformModel:
         year_results: list[NetworkPlatformYearResult] = []
 
         N_p   = par.N_p0   # cumulative provider count
-        A_f   = 0.0        # cumulative farmer adoption (unadjusted fraction ∈ [0, M_f_max])
+        A_f   = 0.0        # cumulative farmer adopters (count ∈ [0, M_f_max], unadjusted)
 
         peak_year:       int | None = None
         peak_new_farmer  = 0.0
@@ -385,7 +400,7 @@ class NetworkPlatformModel:
             if crit_mass_year is None and S >= par.S_crit:
                 crit_mass_year = yr
 
-            # [4] Platform quality
+            # [4] Platform quality — reported only; not used below
             Q = self._quality(par.lambda_q, S)
 
             # [5] Effective farmer market

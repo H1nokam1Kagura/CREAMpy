@@ -25,12 +25,28 @@ Two adoption mechanisms drive uptake:
     services, mass media, demonstration sites). Proportional to the
     remaining non-adopters regardless of current adoption level.
   - Imitation effect (q): peer-to-peer word-of-mouth. Proportional to
-    both current adopters and remaining non-adopters.
+    the share of EVENTUAL adopters who have already adopted, and to the
+    remaining non-adopters.
 
 Recurrence (starting from A(t0 - 1) = 0):
 
-  a(t) = [ p  +  q * A(t-1) ]  *  [ ceiling - A(t-1) ]
+  a(t) = [ p  +  q * A(t-1) / ceiling ]  *  [ ceiling - A(t-1) ]
   A(t) = A(t-1) + a(t)
+
+This is the textbook discrete Bass form, n(t) = [p + q·N(t-1)/m]·[m − N(t-1)]
+with market potential m = ceiling (Bass 1969). Dividing by the ceiling makes
+A(t)/ceiling independent of the ceiling, so a lower ceiling scales the curve
+down without slowing it. With a time-varying ceiling (``ceiling_series``) the
+divisor is that year's ceiling (dynamic market potential).
+
+Imitation basis (``imitation_basis``)
+-------------------------------------
+  "eventual_adopters" (default, v2.0.0+): q * A(t-1) / ceiling, as above.
+  "total_population"  (v1.0.0 behaviour, kept only to reproduce old runs):
+      q * A(t-1). This multiplies q by the share of ALL farmers, which is
+      the same as the textbook form only when ceiling = 1. With ceiling < 1
+      it slows diffusion (effective q = q·ceiling). Example p=0.03, q=0.38,
+      ceiling=0.65: A(10) = 0.5087 (default) vs 0.3811 (v1.0.0).
 
 where:
   A(t)    -- cumulative adoption fraction at end of year t  (0 to ceiling)
@@ -85,7 +101,10 @@ from __future__ import annotations
 import dataclasses
 import math
 
-__all__ = ["BassParams", "BassYearResult", "BassResult", "BassModel"]
+from ..model import __version__
+
+__all__ = ["BassParams", "BassYearResult", "BassResult", "BassModel",
+           "IMITATION_BASES"]
 
 
 # ── Data classes ──────────────────────────────────────────────────────────────
@@ -137,6 +156,10 @@ class BassParams:
         period (no intermediaries yet), that year produces zero adoption
         regardless of p/q — the gate is closed.  Length must equal
         len(years).
+    imitation_basis : str
+        "eventual_adopters" (default): imitation term q·A(t-1)/ceiling,
+        the textbook Bass form. "total_population": q·A(t-1), the v1.0.0
+        behaviour, kept only to reproduce runs made with v1.0.0.
     """
     p:              float
     q:              float
@@ -145,6 +168,10 @@ class BassParams:
     years:          list[int]
     ptrs:           float             = 1.0
     ceiling_series: list[float] | None = None
+    imitation_basis: str              = "eventual_adopters"
+
+
+IMITATION_BASES = ("eventual_adopters", "total_population")
 
 
 @dataclasses.dataclass
@@ -171,6 +198,7 @@ class BassResult:
     peak_year:     int | None   # year with highest new_frac; None if no post-launch years
     peak_new_frac: float        # new adoption fraction at peak (unadjusted); 0.0 if no launch
     continuous_peak_offset: float | None  # ln(q/p)/(p+q) years after t0; None when q<=p
+    model_version: str = ""      # creampy.__version__ that produced the run
 
     # Convenience views (same data as year_results, as plain lists)
     @property
@@ -218,6 +246,11 @@ class BassModel:
                              "Use ptrs=1.0 for a deterministic (risk-ignored) run.")
         if not par.years:
             raise ValueError("years must be a non-empty list.")
+        if par.imitation_basis not in IMITATION_BASES:
+            raise ValueError(
+                f"imitation_basis must be one of {IMITATION_BASES}, "
+                f"got {par.imitation_basis!r}."
+            )
         if par.ceiling_series is not None:
             if len(par.ceiling_series) != len(par.years):
                 raise ValueError(
@@ -235,22 +268,32 @@ class BassModel:
 
     @staticmethod
     def _step(p: float, q: float, ceiling: float,
-              prev_cumul: float) -> tuple[float, float]:
+              prev_cumul: float,
+              imitation_basis: str = "eventual_adopters") -> tuple[float, float]:
         """Single discrete Bass period.
 
         Returns (new_frac, new_cumul).  ``new_cumul`` is capped at ceiling.
 
         The calculation follows Bass (1969) adapted to annual discrete periods:
 
-          a(t) = [p + q * prev_cumul] * [ceiling - prev_cumul]
+          a(t) = [p + q * prev_cumul / ceiling] * [ceiling - prev_cumul]
           A(t) = prev_cumul + a(t)
 
-        When prev_cumul reaches ceiling, a(t)=0 and A(t)=ceiling (saturation).
+        imitation_basis="total_population" drops the "/ ceiling" (v1.0.0).
+        new_frac is capped at the remaining market (p + q·A/ceiling can
+        exceed 1). When prev_cumul is at or above the ceiling — saturation,
+        or a ``ceiling_series`` that falls below current adoption — a(t)=0
+        and A(t) stays at prev_cumul: adopters do not un-adopt. (v1.0.0
+        reset A(t) to the lower ceiling, silently dropping adoption.)
         """
         remaining = ceiling - prev_cumul
         if remaining <= 0.0:
-            return 0.0, ceiling                     # already saturated
-        new_frac = (p + q * prev_cumul) * remaining
+            return 0.0, prev_cumul                  # saturated: hold adoption
+        if imitation_basis == "total_population":
+            imitators = prev_cumul                  # v1.0.0 behaviour
+        else:
+            imitators = prev_cumul / ceiling        # share of eventual adopters
+        new_frac = min(remaining, (p + q * imitators) * remaining)
         new_cumul = min(ceiling, prev_cumul + new_frac)
         return new_frac, new_cumul
 
@@ -263,9 +306,12 @@ class BassModel:
 
         # Continuous-model peak approximation (only valid when q > p).
         # None signals "not applicable" rather than 0.0 which is ambiguous.
-        if par.q > par.p:
+        # The textbook basis is the continuous Bass model with the same q at
+        # any ceiling; the v1.0.0 basis behaves as Bass with q' = q·ceiling.
+        q_eff = par.q * par.ceiling if par.imitation_basis == "total_population" else par.q
+        if q_eff > par.p:
             continuous_peak_offset: float | None = (
-                math.log(par.q / par.p) / (par.p + par.q)
+                math.log(q_eff / par.p) / (par.p + q_eff)
             )
         else:
             continuous_peak_offset = None  # p >= q: peak is at or before t0
@@ -292,7 +338,8 @@ class BassModel:
                 ))
                 continue
 
-            new_frac, cumul = self._step(par.p, par.q, ceiling_t, cumul)
+            new_frac, cumul = self._step(par.p, par.q, ceiling_t, cumul,
+                                         par.imitation_basis)
 
             if peak_year is None or new_frac > peak_new:
                 peak_new  = new_frac
@@ -311,4 +358,5 @@ class BassModel:
             peak_year=peak_year,
             peak_new_frac=peak_new,
             continuous_peak_offset=continuous_peak_offset,
+            model_version=__version__,
         )
