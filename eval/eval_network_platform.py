@@ -108,13 +108,13 @@ def run_mode_a() -> bool:
     # TC-NP2: No critical mass gate (S_crit=0) and sigma=0 → farmer Bass starts immediately
     p2 = NetworkPlatformParams(
         p_p=0.50, q_p=0.0, M_p=1.0,      # single provider, joins in year 1
-        sigma=0.0, lambda_q=100.0,         # quality is immediate once any provider joins
+        sigma=0.0, lambda_q=100.0,         # lambda_q does not affect adoption (Q is diagnostic)
         S_crit=0.0,                        # no gate
         p_f=0.05, q_f=0.0, M_f_max=1_000_000.0,
         t0=2025, years=[2025, 2026, 2027],
     )
     r2 = NetworkPlatformModel(p2).run()
-    # Provider joins year 1, Q→1, M_f→M_f_max, farmer Bass starts
+    # Provider half-joins year 1 (S=0.5), M_f = 0.5·M_f_max, farmer Bass starts
     check("TC-NP2  S_crit=0: crit_mass_year is t0",
           r2.crit_mass_year == 2025)
     check("TC-NP2  S_crit=0: farmers adopt in year 1",
@@ -205,7 +205,7 @@ def run_mode_a() -> bool:
     # Correct normalisation should place peak at least 3 years after launch.
     p8x = NetworkPlatformParams(
         p_p=0.05, q_p=0.40, M_p=100.0,
-        sigma=0.0, lambda_q=100.0, S_crit=0.0,   # quality immediate
+        sigma=0.0, lambda_q=100.0, S_crit=0.0,   # lambda_q does not affect adoption
         p_f=0.005, q_f=0.35, M_f_max=1_000_000.0,
         t0=2025, years=list(range(2025, 2051)),
     )

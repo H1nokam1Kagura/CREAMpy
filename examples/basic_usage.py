@@ -42,7 +42,8 @@ def example_multi_year():
     adoption = [min(1.0, (i + 1) / 10) for i in range(len(years))]
 
     params = ModelParams(
-        K             = k_from_yield_gain(0.15),   # 15 % yield gain → K ≈ 0.130
+        # 15 % yield gain, DREAM j->k at the model supply elasticity 0.5 → K = 0.30
+        K             = k_from_yield_gain(0.15, 0.5),
         epsilon       = 0.5,
         eta           = -0.5,
         P0            = 200.0,
@@ -70,22 +71,21 @@ def example_multi_year():
 
 def example_shift_comparison():
     """
-    Compare K-shift (cost reduction) vs J-shift (yield augmenting) welfare split.
-
-    With ε=0.5, |η|=0.3:
-      K-shift: ps_share = 0.3/0.8 = 0.375  (producers get less)
-      J-shift: ps_share = 0.5/0.8 = 0.625  (producers get more)
+    A horizontal (J) shift is the same supply curve as a vertical shift
+    K = J/ε, so J=0.05 with ε=0.5 gives exactly the K=0.10 result, with the
+    same split. With ε=0.5, |η|=0.3: ps_share = 0.3/0.8 = 0.375 for both.
+    (v1.0.0 swapped the shares for J; that was a defect — README Known issues.)
     """
     common = dict(
-        K=0.10, epsilon=0.5, eta=-0.3,
+        epsilon=0.5, eta=-0.3,
         P0=200.0, Q0=1_000_000.0,
         years=[2025], adoption_fracs=[1.0],
         discount_rate=0.05, base_year=2025,
     )
-    k_result = ClosedEconomy(ModelParams(**common, shift_type="K")).run()
-    j_result = ClosedEconomy(ModelParams(**common, shift_type="J")).run()
+    k_result = ClosedEconomy(ModelParams(K=0.10, **common, shift_type="K")).run()
+    j_result = ClosedEconomy(ModelParams(K=0.05, **common, shift_type="J")).run()
 
-    print("=== Example 3: K-shift vs J-shift ===")
+    print("=== Example 3: K-shift 0.10 vs J-shift 0.05 (ε=0.5) ===")
     print(f"  {'':10s}  {'NPV_PS':>14s}  {'NPV_CS':>14s}  {'PS share':>10s}")
     for label, r in [("K-shift", k_result), ("J-shift", j_result)]:
         share = r.npv_PS / r.npv_W

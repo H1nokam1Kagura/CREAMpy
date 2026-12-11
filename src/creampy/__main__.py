@@ -26,7 +26,17 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "Use --yield-gain as an alternative.")
     p.add_argument("--yield-gain", type=float, default=None,
                    help="Proportional yield gain (e.g. 0.15 for 15%%). "
-                        "Converted to k via k = gy/(1+gy).")
+                        "Converted with DREAM's j->k: k = gy/epsilon - "
+                        "gc/(1+gy) (see --cost-change, --k-convention).")
+    p.add_argument("--cost-change", type=float, default=0.0,
+                   help="Cost change used with --yield-gain: change in cost per "
+                        "unit of base output / price, i.e. change in cost per ha "
+                        "as a share of base revenue per ha (+ = increase; "
+                        "default 0). Not the %% change in the input bill.")
+    p.add_argument("--k-convention", choices=["dream", "unit_cost"], default="dream",
+                   help="Yield-to-k conversion: dream (default) = gy/epsilon - "
+                        "gc/(1+gy); unit_cost = (gy-gc)/(1+gy), the v1.0.0 "
+                        "formula, which ignores epsilon.")
     p.add_argument("--epsilon", type=float, default=0.5,
                    help="Supply elasticity, positive (default 0.5).")
     p.add_argument("--eta", type=float, default=-0.5,
@@ -47,8 +57,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Discounting anchor year (default 2025). "
                         "Flows in this year have pv_factor=1.")
     p.add_argument("--shift-type",    choices=["K", "J"], default="K",
-                   help="Supply shift convention: K=cost-reduction (default), "
-                        "J=yield-augmenting output expansion.")
+                   help="K (default): --k is a vertical shift (proportion of "
+                        "price). J: --k is a horizontal shift (proportion of "
+                        "quantity), converted to K = J/epsilon.")
     p.add_argument("--scenario",      default="central",
                    help="Scenario label attached to run_uid (default 'central').")
     p.add_argument("--out-json",      default=None,
@@ -120,9 +131,12 @@ def run_validation() -> bool:
     dPS5, dCS5, _ = W(0.01, 0.5, -1.5, 100.0, 1e6, 1.0, "K")
     check("TC5  K-shift elastic  PS/CS = |eta|/eps", dPS5 / dCS5, 1.5 / 0.5, tol=1e-3)
 
-    # TC6  J-shift reverses share: PS/CS = eps/|eta|
-    dPS6, dCS6, _ = W(0.01, 0.5, -0.2, 100.0, 1e6, 1.0, "J")
-    check("TC6  J-shift: PS/CS = eps/|eta|", dPS6 / dCS6, 0.5 / 0.2, tol=1e-3)
+    # TC6  J-shift = K-shift with K = J/eps (linear curves): J=0.005, eps=0.5
+    #      gives the same flows as K=0.01, and the K-shift partition.
+    dPS6, dCS6, dW6 = W(0.005, 0.5, -0.2, 100.0, 1e6, 1.0, "J")
+    dPS6k, _, dW6k = W(0.01, 0.5, -0.2, 100.0, 1e6, 1.0, "K")
+    check("TC6  J-shift: dW == K-shift dW with K=J/eps", dW6, dW6k, tol=1e-12)
+    check("TC6  J-shift: PS/CS = |eta|/eps", dPS6 / dCS6, 0.2 / 0.5, tol=1e-9)
 
     # TC7  single-year NPV at base_year -> pv_factor=1 -> NPV==dW
     p7 = ModelParams(K=0.10, epsilon=0.5, eta=-0.5, P0=100.0, Q0=1e6,
@@ -161,7 +175,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.k is not None:
         K = args.k
     elif args.yield_gain is not None:
-        K = k_from_yield_gain(args.yield_gain)
+        # k_from_yield_gain already returns a VERTICAL shift; with --shift-type J
+        # the model would divide it by epsilon a second time.
+        if args.shift_type == "J":
+            print("ERROR: --yield-gain gives a vertical shift K; it cannot be "
+                  "combined with --shift-type J (use --k with --shift-type J for "
+                  "a horizontal shift)", file=sys.stderr)
+            return 2
+        try:
+            K = k_from_yield_gain(args.yield_gain, args.epsilon, args.cost_change,
+                                  convention=args.k_convention)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
     else:
         print("ERROR: supply --k or --yield-gain", file=sys.stderr)
         return 2
@@ -179,9 +205,13 @@ def main(argv: list[str] | None = None) -> int:
         discount_rate=args.discount_rate, base_year=args.base_year,
         scenario=args.scenario, shift_type=args.shift_type,
     )
-    result = ClosedEconomy(params).run()
+    try:
+        result = ClosedEconomy(params).run()
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
-    print(f"run_uid : {result.run_uid}")
+    print(f"run_uid : {result.run_uid}  (creampy {result.model_version})")
     print(f"NPV_W   : USD {result.npv_W:>18,.0f}")
     print(f"NPV_PS  : USD {result.npv_PS:>18,.0f}")
     print(f"NPV_CS  : USD {result.npv_CS:>18,.0f}")
@@ -189,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_json:
         out = {
             "run_uid": result.run_uid,
+            "model_version": result.model_version,
             "vintage": result.vintage,
             "npv_W":  result.npv_W,
             "npv_PS": result.npv_PS,

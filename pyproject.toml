@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "creampy"
-version = "1.0.0"
+version = "2.0.0"
 description = "Bass diffusion, network-effects platform, and DREAM closed-economy welfare models — Python pipeline for agricultural research impact evaluation"
 readme = "README.md"
 license = { text = "MIT" }

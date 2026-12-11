@@ -96,7 +96,7 @@ import math
 import random
 import statistics
 
-from .model import ClosedEconomy, ModelParams
+from .model import ClosedEconomy, ModelParams, __version__
 from .adoption.bass import BassModel, BassParams
 from .adoption.pipeline import TwoStageBassParams, TwoStagePipeline
 from .adoption.network_platform import NetworkPlatformModel, NetworkPlatformParams
@@ -173,6 +173,7 @@ class MCBassParams:
     ptrs:    dict
     t0:      int
     years:   list[int]
+    imitation_basis: str = "eventual_adopters"   # see BassParams
 
     def draw(self) -> BassParams:
         """Sample one concrete BassParams from the distributions."""
@@ -183,6 +184,7 @@ class MCBassParams:
             ptrs    = sample(self.ptrs),
             t0      = self.t0,
             years   = self.years,
+            imitation_basis = self.imitation_basis,
         )
 
 
@@ -232,6 +234,7 @@ class MCTwoStageParams:
     ptrs:        dict
     t0:          int
     years:       list[int]
+    imitation_basis: str = "eventual_adopters"   # see BassParams
 
     def draw(self) -> TwoStageBassParams:
         """Sample one concrete TwoStageBassParams."""
@@ -245,6 +248,7 @@ class MCTwoStageParams:
             ptrs        = sample(self.ptrs),
             t0          = self.t0,
             years       = self.years,
+            imitation_basis = self.imitation_basis,
         )
 
 
@@ -332,6 +336,7 @@ class MCResult:
     npv_PS:      list[float]
     npv_CS:      list[float]
     n_failed:    int = 0   # samples rejected due to invalid parameter draws
+    model_version: str = __version__   # creampy.__version__ that produced the run
 
     def _sorted_W(self) -> list[float]:
         return sorted(self.npv_W)
@@ -376,6 +381,7 @@ class MCResult:
             return w[max(0, min(n - 1, int(p * n)))]
 
         return {
+            "model_version": self.model_version,
             "n_samples":     self.n_samples,
             "n_failed":      self.n_failed,
             "mean":          round(statistics.mean(self.npv_W) if w else 0.0, 0),

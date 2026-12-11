@@ -73,12 +73,14 @@ def test_tc5_kshift_elastic_demand():
     assert dPS / dCS == pytest.approx(1.5 / 0.5, rel=1e-3)
 
 
-# ── TC6: J-shift reverses partition ──────────────────────────────────────────
+# ── TC6: J-shift = K-shift with K = J/ε (v2.0.0; v1.0.0 swapped the shares) ──
 
-def test_tc6_jshift_partition_reverses():
-    """J-shift: ps_share = ε/(ε+|η|), cs_share = |η|/(ε+|η|)."""
-    dPS, dCS, _ = _w(0.01, 0.5, -0.2, 100.0, 1e6, 1.0, "J")
-    assert dPS / dCS == pytest.approx(0.5 / 0.2, rel=1e-3)
+def test_tc6_jshift_equals_kshift_over_eps():
+    """J-shift J converts to K = J/ε; partition is the K-shift partition."""
+    dPS, dCS, dW = _w(0.005, 0.5, -0.2, 100.0, 1e6, 1.0, "J")
+    _, _, dWk = _w(0.01, 0.5, -0.2, 100.0, 1e6, 1.0, "K")
+    assert dW == pytest.approx(dWk, rel=1e-12)
+    assert dPS / dCS == pytest.approx(0.2 / 0.5, rel=1e-9)
 
 
 # ── TC7: single-year NPV ──────────────────────────────────────────────────────
@@ -129,15 +131,19 @@ def test_mismatched_years_raises():
 
 # ── k_from_yield_gain helper ──────────────────────────────────────────────────
 
+# v2.0.0: epsilon is required and the default is DREAM's j->k; the v1.0.0
+# value 0.15/1.15 is now convention="unit_cost".
+
 def test_k_from_yield_gain_15pct():
-    K = k_from_yield_gain(0.15)
-    assert K == pytest.approx(0.15 / 1.15, rel=1e-9)
+    assert k_from_yield_gain(0.15, 1.0) == pytest.approx(0.15, rel=1e-9)
+    assert k_from_yield_gain(0.15, 1.0, convention="unit_cost") == pytest.approx(
+        0.15 / 1.15, rel=1e-9)
 
 
 def test_k_from_yield_gain_zero():
-    assert k_from_yield_gain(0.0) == 0.0
+    assert k_from_yield_gain(0.0, 0.5) == 0.0
 
 
 def test_k_from_yield_gain_negative_raises():
     with pytest.raises(ValueError):
-        k_from_yield_gain(-0.1)
+        k_from_yield_gain(-0.1, 1.0)

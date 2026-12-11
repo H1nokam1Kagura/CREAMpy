@@ -32,6 +32,7 @@ from .model import (
     ModelResult,
     YearResult,
     k_from_yield_gain,
+    AFFECTED_VERSIONS,
     __version__,
 )
 from .adoption.pipeline import (
@@ -60,6 +61,7 @@ __all__ = [
     "ModelResult",
     "YearResult",
     "k_from_yield_gain",
+    "AFFECTED_VERSIONS",
     "__version__",
     # Two-stage Bass pipeline
     "TwoStageBassParams",

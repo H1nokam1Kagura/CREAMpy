@@ -106,7 +106,7 @@ TEST_VECTORS = [
         years=list(range(2025, 2035)),
         adoption_fracs=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
         base_year=2025, discount_rate=0.05,
-        note="NPV_W ≈ 126,352,930",
+        note="NPV_W ≈ 125,584,988 (v2.0.0; v1.0.0 gave 126,352,930 — see README Known issues KI-5)",
     ),
 ]
 
@@ -332,7 +332,7 @@ def write_report(mode_a: dict, mode_b: Optional[list], tolerance: float,
         "## Mode A — Analytical validation",
         "",
         "Nine closed-form cases with exact solutions (zero inputs, symmetric and",
-        "asymmetric elasticities, K-shift vs J-shift partition, single-year NPV,",
+        "asymmetric elasticities, J-shift = K-shift with K = J/ε, single-year NPV,",
         "two-year NPV, linearity in P0 and Q0).",
         "",
         f"> **{'PASS' if mode_a['passed'] else 'FAIL'}** — "

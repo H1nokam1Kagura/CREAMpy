@@ -233,6 +233,7 @@ class TwoStageBassParams:
     t0:          int
     years:       list[int]
     ptrs:        float = 1.0
+    imitation_basis: str = "eventual_adopters"   # see BassParams; applies to both stages
 
 
 @dataclasses.dataclass
@@ -306,6 +307,7 @@ class TwoStagePipeline:
         stage1 = BassModel(BassParams(
             p=par.p_int, q=par.q_int, ceiling=par.ceiling_int,
             ptrs=1.0, t0=par.t0, years=par.years,
+            imitation_basis=par.imitation_basis,
         )).run()
         ceiling_series_2 = [A * par.ceiling_con for A in stage1.cumulative_fracs]
         stage2 = BassModel(BassParams(
@@ -314,6 +316,7 @@ class TwoStagePipeline:
             ceiling_series=ceiling_series_2,
             ptrs=par.ptrs,
             t0=par.t0, years=par.years,
+            imitation_basis=par.imitation_basis,
         )).run()
         return stage1, stage2
 
@@ -429,7 +432,9 @@ def to_dreampy_csv(
     header_comment = (
         f"# CREAMpy Bass diffusion adoption schedule\n"
         f"# p={par.p}, q={par.q}, ceiling={par.ceiling}, "
-        f"ptrs={par.ptrs}, t0={par.t0}\n"
+        f"ptrs={par.ptrs}, t0={par.t0}, "
+        f"imitation_basis={par.imitation_basis}\n"
+        f"# creampy model_version={bass_result.model_version}\n"
         f"# adoption_risk_adjusted = adoption_raw * ptrs\n"
         f"# For DREAMpy: use adoption_risk_adjusted as the adoption input,\n"
         f"# or use adoption_raw and set DREAMpy's ptrs to {par.ptrs}.\n"
